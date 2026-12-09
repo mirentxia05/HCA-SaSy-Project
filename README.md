@@ -8,8 +8,8 @@
 
 * 📄 **Interim Report (Shared Google Doc):** https://docs.google.com/document/d/13foErdsuFxvRWD0NbKuqCYCpeCoAn_DQPL2EdAJhDCk/edit?usp=sharing
 
-* 📂 **Shared Google Drive & Gantt Chart:** `[Paste Google Drive Folder Link Here]`
-
+* 📂 Gantt Chart:** https://docs.google.com/spreadsheets/d/1C6Twnu86zSsFBpLJi6yGgSFbaqsr7-BD/edit?usp=sharing&ouid=101829081173338500674&rtpof=true&sd=true
+  
 * 🎯 **Target Engines:** Unreal Engine `4.26` (Prototype) & CARLA `0.9.15` (Architectural Transfer Concept)
 
 ## 🧠 Project Overview
