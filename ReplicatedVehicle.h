@@ -1,11 +1,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "WheeledVehicle.h"
+#include "HCA_PrototypePawn.h"
 #include "ReplicatedVehicle.generated.h"
 
 UCLASS()
-class HCA_PROTOTYPE_API AReplicatedVehicle : public AWheeledVehicle
+class HCA_PROTOTYPE_API AReplicatedVehicle : public AHCA_PrototypePawn
 {
     GENERATED_BODY()
 

@@ -15,8 +15,9 @@ AReplicatedVehicle::AReplicatedVehicle()
 
     ServerSendTime = 0.0;
     ServerAuthoritativeLocation = FVector::ZeroVector;
-    ReplicatedThrottle = 0.0f;
-    ReplicatedSteering = 0.0f;
+    // Conduccion automatica en circulo para tener movimiento continuo en las pruebas
+    ReplicatedThrottle = 0.6f;
+    ReplicatedSteering = 0.35f;
     PacketCounter = 0;
 }
 
@@ -24,13 +25,13 @@ void AReplicatedVehicle::BeginPlay()
 {
     Super::BeginPlay();
 
-    // Solo el Cliente Windows (!HasAuthority()) crea y escribe el archivo CSV
+    // Solo el Cliente (!HasAuthority()) crea y escribe el archivo CSV
     if (!HasAuthority())
     {
         FString TimestampStr = FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S"));
         CsvFilePath = FPaths::ProjectSavedDir() + TEXT("Telemetry_") + GetName() + TEXT("_") + TimestampStr + TEXT(".csv");
 
-        FString Header = TEXT("PacketID,ServerSendTime_s,ClientReceiveTime_s,Latency_ms,PositionError_cm,ClientFPS\n");
+        FString Header = TEXT("PacketID,ServerSendTime_s,ClientReceiveTime_s,Latency_ms,PositionError_cm,ClientFPS,PacketSize_Bytes\n");
         FFileHelper::SaveStringToFile(Header, *CsvFilePath);
     }
 }
@@ -39,13 +40,15 @@ void AReplicatedVehicle::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
 
-    // Solo el Host Ubuntu (HasAuthority()) calcula movimiento y marca el envio
+    // En el servidor (HasAuthority()), aplicamos el acelerador DESPUES de Super::Tick
+    // para que no lo pise el input vacio del teclado del Pawn padre
     if (HasAuthority())
     {
-        if (GetVehicleMovementComponent())
+        if (UWheeledVehicleMovementComponent* MoveComp = GetVehicleMovementComponent())
         {
-            GetVehicleMovementComponent()->SetThrottleInput(ReplicatedThrottle);
-            GetVehicleMovementComponent()->SetSteeringInput(ReplicatedSteering);
+            MoveComp->SetHandbrakeInput(false);
+            MoveComp->SetThrottleInput(ReplicatedThrottle);
+            MoveComp->SetSteeringInput(ReplicatedSteering);
         }
 
         ServerSendTime = GetUtcTimeSeconds();
@@ -75,7 +78,7 @@ void AReplicatedVehicle::SetDrivingInputs(float Throttle, float Steering)
 
 void AReplicatedVehicle::OnRep_ServerSendTime()
 {
-    // 1. Capturamos el instante exacto de llegada en Windows
+    // 1. Capturamos el instante exacto de llegada en el cliente
     double ClientReceiveTime = GetUtcTimeSeconds();
     PacketCounter++;
 
@@ -85,7 +88,7 @@ void AReplicatedVehicle::OnRep_ServerSendTime()
     // 3. Calculamos error de posicion (distancia 3D en cm entre copia local y servidor)
     float PosErrorCm = FVector::Dist(GetActorLocation(), ServerAuthoritativeLocation);
 
-    // 4. Calculamos FPS actuales del renderizado en Windows
+    // 4. Calculamos FPS actuales del renderizado en el cliente
     float CurrentFPS = (GetWorld() && GetWorld()->GetDeltaSeconds() > 0.0f)
                        ? (1.0f / GetWorld()->GetDeltaSeconds())
                        : 0.0f;
@@ -102,8 +105,11 @@ double AReplicatedVehicle::GetUtcTimeSeconds() const
 
 void AReplicatedVehicle::AppendTelemetryToCSV(double SendTime, double ReceiveTime, double LatencyMs, float PosErrorCm, float CurrentFPS)
 {
-    FString Line = FString::Printf(TEXT("%d,%.6f,%.6f,%.3f,%.2f,%.1f\n"),
-        PacketCounter, SendTime, ReceiveTime, LatencyMs, PosErrorCm, CurrentFPS);
+    int32 PacketSizeBytes = sizeof(ServerSendTime) + sizeof(ServerAuthoritativeLocation) +
+                            sizeof(ReplicatedThrottle) + sizeof(ReplicatedSteering) + sizeof(FRepMovement);
+
+    FString Line = FString::Printf(TEXT("%d,%.6f,%.6f,%.3f,%.2f,%.1f,%d\n"),
+        PacketCounter, SendTime, ReceiveTime, LatencyMs, PosErrorCm, CurrentFPS, PacketSizeBytes);
 
     FFileHelper::SaveStringToFile(Line, *CsvFilePath, FFileHelper::EEncodingOptions::AutoDetect, &IFileManager::Get(), FILEWRITE_Append);
 }
