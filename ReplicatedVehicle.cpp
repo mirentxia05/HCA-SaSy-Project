@@ -29,7 +29,7 @@ void AReplicatedVehicle::BeginPlay()
     if (!HasAuthority())
     {
         FString TimestampStr = FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S"));
-        CsvFilePath = FPaths::ProjectSavedDir() + TEXT("Telemetry_") + GetName() + TEXT("_") + TimestampStr + TEXT(".csv");
+        CsvFilePath = TEXT("/home/labor/Telemetry_CSV/Telemetry_") + GetName() + TEXT("_") + TimestampStr + TEXT(".csv");
 
         FString Header = TEXT("PacketID,ServerSendTime_s,ClientReceiveTime_s,Latency_ms,PositionError_cm,ClientFPS,PacketSize_Bytes\n");
         FFileHelper::SaveStringToFile(Header, *CsvFilePath);
