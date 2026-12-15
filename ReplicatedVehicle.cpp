@@ -5,6 +5,9 @@
 #include "Misc/Paths.h"
 #include "Misc/DateTime.h"
 
+static FVector GLastClientLocation = FVector::ZeroVector;
+static float GMeasuredClientSpeedKmh = 0.0f;
+
 AReplicatedVehicle::AReplicatedVehicle()
 {
     PrimaryActorTick.bCanEverTick = true;
@@ -15,7 +18,6 @@ AReplicatedVehicle::AReplicatedVehicle()
 
     ServerSendTime = 0.0;
     ServerAuthoritativeLocation = FVector::ZeroVector;
-    // Conduccion automatica en circulo para tener movimiento continuo en las pruebas
     ReplicatedThrottle = 0.6f;
     ReplicatedSteering = 0.35f;
     PacketCounter = 0;
@@ -28,6 +30,9 @@ void AReplicatedVehicle::BeginPlay()
     // Solo el Cliente (!HasAuthority()) crea y escribe el archivo CSV
     if (!HasAuthority())
     {
+        GLastClientLocation = GetActorLocation();
+        GMeasuredClientSpeedKmh = 0.0f;
+
         FString TimestampStr = FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S"));
         FString Dir = FPaths::ProjectSavedDir() + TEXT("Telemetry_CSV/");
         IFileManager::Get().MakeDirectory(*Dir, true);
@@ -42,8 +47,6 @@ void AReplicatedVehicle::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
 
-    // En el servidor (HasAuthority()), aplicamos el acelerador DESPUES de Super::Tick
-    // para que no lo pise el input vacio del teclado del Pawn padre
     if (HasAuthority())
     {
         if (UWheeledVehicleMovementComponent* MoveComp = GetVehicleMovementComponent())
@@ -55,6 +58,14 @@ void AReplicatedVehicle::Tick(float DeltaTime)
 
         ServerSendTime = GetUtcTimeSeconds();
         ServerAuthoritativeLocation = GetActorLocation();
+    }
+    else if (DeltaTime > 0.0f)
+    {
+        // En el cliente medimos el desplazamiento real en cada frame (adelante o marcha atras)
+        FVector CurrentLoc = GetActorLocation();
+        float DistCm = FVector::Dist(CurrentLoc, GLastClientLocation);
+        GMeasuredClientSpeedKmh = (DistCm / DeltaTime) * 0.036f;
+        GLastClientLocation = CurrentLoc;
     }
 }
 
@@ -110,27 +121,8 @@ void AReplicatedVehicle::AppendTelemetryToCSV(double SendTime, double ReceiveTim
     int32 PacketSizeBytes = sizeof(ServerSendTime) + sizeof(ServerAuthoritativeLocation) +
                             sizeof(ReplicatedThrottle) + sizeof(ReplicatedSteering) + sizeof(FRepMovement);
 
-    // Calcular velocidad real en km/h a partir del desplazamiento entre paquetes del servidor
-    static FVector PrevServerPos = FVector::ZeroVector;
-    static double PrevServerTime = 0.0;
-    float VehicleSpeedKmh = 0.0f;
-
-    if (PrevServerTime > 0.0 && SendTime > PrevServerTime)
-    {
-        double DeltaT = SendTime - PrevServerTime;
-        float DistCm = FVector::Dist(ServerAuthoritativeLocation, PrevServerPos);
-        VehicleSpeedKmh = (DistCm / static_cast<float>(DeltaT)) * 0.036f;
-    }
-    else if (GetVelocity().Size() > 0.0f)
-    {
-        VehicleSpeedKmh = GetVelocity().Size() * 0.036f;
-    }
-
-    PrevServerPos = ServerAuthoritativeLocation;
-    PrevServerTime = SendTime;
-
     FString Line = FString::Printf(TEXT("%d,%.6f,%.6f,%.3f,%.2f,%.1f,%d,%.2f\n"),
-        PacketCounter, SendTime, ReceiveTime, LatencyMs, PosErrorCm, CurrentFPS, PacketSizeBytes, VehicleSpeedKmh);
+        PacketCounter, SendTime, ReceiveTime, LatencyMs, PosErrorCm, CurrentFPS, PacketSizeBytes, GMeasuredClientSpeedKmh);
 
     FFileHelper::SaveStringToFile(Line, *CsvFilePath, FFileHelper::EEncodingOptions::AutoDetect, &IFileManager::Get(), FILEWRITE_Append);
 }
