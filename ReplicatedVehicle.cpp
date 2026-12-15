@@ -110,16 +110,24 @@ void AReplicatedVehicle::AppendTelemetryToCSV(double SendTime, double ReceiveTim
     int32 PacketSizeBytes = sizeof(ServerSendTime) + sizeof(ServerAuthoritativeLocation) +
                             sizeof(ReplicatedThrottle) + sizeof(ReplicatedSteering) + sizeof(FRepMovement);
 
-    // Velocidad del vehiculo en km/h (Unreal mide en cm/s -> multiplicar por 0.036)
+    // Calcular velocidad real en km/h a partir del desplazamiento entre paquetes del servidor
+    static FVector PrevServerPos = FVector::ZeroVector;
+    static double PrevServerTime = 0.0;
     float VehicleSpeedKmh = 0.0f;
-    if (UWheeledVehicleMovementComponent* MoveComp = GetVehicleMovementComponent())
+
+    if (PrevServerTime > 0.0 && SendTime > PrevServerTime)
     {
-        VehicleSpeedKmh = FMath::Abs(MoveComp->GetForwardSpeed()) * 0.036f;
+        double DeltaT = SendTime - PrevServerTime;
+        float DistCm = FVector::Dist(ServerAuthoritativeLocation, PrevServerPos);
+        VehicleSpeedKmh = (DistCm / static_cast<float>(DeltaT)) * 0.036f;
     }
-    else
+    else if (GetVelocity().Size() > 0.0f)
     {
         VehicleSpeedKmh = GetVelocity().Size() * 0.036f;
     }
+
+    PrevServerPos = ServerAuthoritativeLocation;
+    PrevServerTime = SendTime;
 
     FString Line = FString::Printf(TEXT("%d,%.6f,%.6f,%.3f,%.2f,%.1f,%d,%.2f\n"),
         PacketCounter, SendTime, ReceiveTime, LatencyMs, PosErrorCm, CurrentFPS, PacketSizeBytes, VehicleSpeedKmh);
