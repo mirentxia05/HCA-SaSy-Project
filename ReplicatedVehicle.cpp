@@ -1,4 +1,4 @@
-#include "ReplicatedVehicle.h"
+﻿#include "ReplicatedVehicle.h"
 #include "Net/UnrealNetwork.h"
 #include "WheeledVehicleMovementComponent.h"
 #include "Misc/FileHelper.h"
@@ -29,7 +29,7 @@ void AReplicatedVehicle::BeginPlay()
     if (!HasAuthority())
     {
         FString TimestampStr = FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S"));
-        CsvFilePath = TEXT("/home/labor/Telemetry_CSV/Telemetry_") + GetName() + TEXT("_") + TimestampStr + TEXT(".csv");
+        FString Dir = FPaths::ProjectSavedDir() + TEXT("Telemetry_CSV/"); IFileManager::Get().MakeDirectory(*Dir, true); CsvFilePath = Dir + TEXT("Telemetry_") + GetName() + TEXT("_") + TimestampStr + TEXT(".csv");
 
         FString Header = TEXT("PacketID,ServerSendTime_s,ClientReceiveTime_s,Latency_ms,PositionError_cm,ClientFPS,PacketSize_Bytes\n");
         FFileHelper::SaveStringToFile(Header, *CsvFilePath);
@@ -113,3 +113,7 @@ void AReplicatedVehicle::AppendTelemetryToCSV(double SendTime, double ReceiveTim
 
     FFileHelper::SaveStringToFile(Line, *CsvFilePath, FFileHelper::EEncodingOptions::AutoDetect, &IFileManager::Get(), FILEWRITE_Append);
 }
+
+
+
+
