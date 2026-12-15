@@ -29,9 +29,11 @@ void AReplicatedVehicle::BeginPlay()
     if (!HasAuthority())
     {
         FString TimestampStr = FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S"));
-        FString Dir = FPaths::ProjectSavedDir() + TEXT("Telemetry_CSV/"); IFileManager::Get().MakeDirectory(*Dir, true); CsvFilePath = Dir + TEXT("Telemetry_") + GetName() + TEXT("_") + TimestampStr + TEXT(".csv");
+        FString Dir = FPaths::ProjectSavedDir() + TEXT("Telemetry_CSV/");
+        IFileManager::Get().MakeDirectory(*Dir, true);
+        CsvFilePath = Dir + TEXT("Telemetry_") + GetName() + TEXT("_") + TimestampStr + TEXT(".csv");
 
-        FString Header = TEXT("PacketID,ServerSendTime_s,ClientReceiveTime_s,Latency_ms,PositionError_cm,ClientFPS,PacketSize_Bytes\n");
+        FString Header = TEXT("PacketID,ServerSendTime_s,ClientReceiveTime_s,Latency_ms,PositionError_cm,ClientFPS,PacketSize_Bytes,VehicleSpeed_kmh\n");
         FFileHelper::SaveStringToFile(Header, *CsvFilePath);
     }
 }
@@ -108,12 +110,19 @@ void AReplicatedVehicle::AppendTelemetryToCSV(double SendTime, double ReceiveTim
     int32 PacketSizeBytes = sizeof(ServerSendTime) + sizeof(ServerAuthoritativeLocation) +
                             sizeof(ReplicatedThrottle) + sizeof(ReplicatedSteering) + sizeof(FRepMovement);
 
-    FString Line = FString::Printf(TEXT("%d,%.6f,%.6f,%.3f,%.2f,%.1f,%d\n"),
-        PacketCounter, SendTime, ReceiveTime, LatencyMs, PosErrorCm, CurrentFPS, PacketSizeBytes);
+    // Velocidad del vehiculo en km/h (Unreal mide en cm/s -> multiplicar por 0.036)
+    float VehicleSpeedKmh = 0.0f;
+    if (UWheeledVehicleMovementComponent* MoveComp = GetVehicleMovementComponent())
+    {
+        VehicleSpeedKmh = FMath::Abs(MoveComp->GetForwardSpeed()) * 0.036f;
+    }
+    else
+    {
+        VehicleSpeedKmh = GetVelocity().Size() * 0.036f;
+    }
+
+    FString Line = FString::Printf(TEXT("%d,%.6f,%.6f,%.3f,%.2f,%.1f,%d,%.2f\n"),
+        PacketCounter, SendTime, ReceiveTime, LatencyMs, PosErrorCm, CurrentFPS, PacketSizeBytes, VehicleSpeedKmh);
 
     FFileHelper::SaveStringToFile(Line, *CsvFilePath, FFileHelper::EEncodingOptions::AutoDetect, &IFileManager::Get(), FILEWRITE_Append);
 }
-
-
-
-
